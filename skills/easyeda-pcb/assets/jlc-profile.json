@@ -1,0 +1,15 @@
+{
+  "revision": "2026-12-23.1",
+  "url": "https://www.jlc.com/portal/vtechnology.html",
+  "scope": "中国站常规刚性 FR-4 公开能力摘录，单位 mm。需按订单、板厚、铜厚和区域复核。",
+  "trace_space_mm": {
+    "2": {"1":0.10,"2":0.16,"2.5":0.20,"3.5":0.25,"4.5":0.30,"5":0.35,"6":0.45},
+    "multi":{"1":0.09,"2":0.15}
+  },
+  "via_mm":{"hole":0.15,"pad":0.25,"diameter_delta":0.10,"preferred_hole":0.20,"preferred_delta":0.15},
+  "edge_mm":{"routed":0.20,"vcut":0.40},
+  "hole_gap_mm":{"via_via":0.20,"pth_pth":0.45},
+  "pth_ring_1oz_mm":{"2":0.18,"multi":0.15},
+  "mask_pad_spacing_mm":{"1":{"green":0.10,"red":0.10,"yellow":0.10,"blue":0.10,"purple":0.10,"white":0.13,"black":0.13},"2":{"all":0.20}},
+  "smt":{"economy":{"min_mm":[10,10],"max_mm":[470,570],"fiducials_required":false,"rail_required":false},"standard":{"min_mm":[70,70],"max_mm":[460,510],"fiducials_required":true,"rail_required":true}}
+}

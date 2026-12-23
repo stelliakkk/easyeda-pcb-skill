@@ -1,0 +1,85 @@
+{
+  "project": "decap-rule-fixture",
+  "generated_by": "examples/netlist.decap.json —— 只含一个块实例 + 两条块级约束，用来单独验证 BLK-DECAP",
+  "note": "这不是完整网表，是规则夹具。配套 snapshot.decap.ok.json（1.8mm 通过）与 snapshot.decap.bad.json（8.1mm 报 FAIL）。",
+  "parts": [
+    {
+      "ref": "U4",
+      "kind": "IC",
+      "value": "SP3485",
+      "block": "rs485",
+      "instance": "RS485",
+      "variant": "sp3485",
+      "lcsc": null,
+      "pins": {
+        "VCC": "3V3",
+        "GND": "GND",
+        "A": "RS485_A",
+        "B": "RS485_B"
+      }
+    },
+    {
+      "ref": "C9",
+      "kind": "C",
+      "value": "100nF",
+      "block": "rs485",
+      "instance": "RS485",
+      "pins": {
+        "1": "3V3",
+        "2": "GND"
+      }
+    }
+  ],
+  "nets": {
+    "3V3": {
+      "pins": [
+        "U4.VCC",
+        "C9.1"
+      ],
+      "class": "power",
+      "voltage": 3.3
+    },
+    "GND": {
+      "pins": [
+        "U4.GND",
+        "C9.2"
+      ],
+      "class": "ground",
+      "voltage": 0
+    },
+    "RS485_A": {
+      "pins": [
+        "U4.A"
+      ],
+      "class": "signal"
+    },
+    "RS485_B": {
+      "pins": [
+        "U4.B"
+      ],
+      "class": "signal"
+    }
+  },
+  "layout_constraints": [
+    {
+      "block": "rs485",
+      "instance": "RS485",
+      "ref": "U4",
+      "rule": "decap-adjacency",
+      "target": "VCC 去耦 100nF",
+      "constraint": "紧贴 VCC 脚，供电环路短",
+      "value": "<=2mm",
+      "severity": "must"
+    },
+    {
+      "block": "rs485",
+      "instance": "RS485",
+      "ref": "U4",
+      "rule": "bias-pair",
+      "target": "失效保护偏置两电阻",
+      "constraint": "A 上拉 / B 下拉成对装或成对不装",
+      "value": "",
+      "severity": "must"
+    }
+  ]
+}

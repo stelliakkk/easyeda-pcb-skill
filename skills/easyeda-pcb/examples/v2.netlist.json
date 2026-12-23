@@ -1,0 +1,38 @@
+{
+  "revision": "bench-1",
+  "project": "synthetic",
+  "parts": [
+    {
+      "ref": "R1",
+      "kind": "R",
+      "value": "10k",
+      "pins": {
+        "1": "A",
+        "2": "B"
+      }
+    },
+    {
+      "ref": "R2",
+      "kind": "R",
+      "value": "10k",
+      "pins": {
+        "1": "A",
+        "2": "B"
+      }
+    }
+  ],
+  "nets": {
+    "A": {
+      "pins": [
+        "R1.1",
+        "R2.1"
+      ]
+    },
+    "B": {
+      "pins": [
+        "R1.2",
+        "R2.2"
+      ]
+    }
+  }
+}

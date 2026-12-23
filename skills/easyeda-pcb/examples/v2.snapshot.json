@@ -1,0 +1,136 @@
+{
+  "revision": "bench-1",
+  "coverage": {
+    "pads": true,
+    "traces": true,
+    "vias": true,
+    "pours": true,
+    "outline": true,
+    "arcs": true,
+    "holes": true
+  },
+  "board": {
+    "units": "mil",
+    "width_mil": 1400,
+    "height_mil": 1000,
+    "layer_ids": [
+      1,
+      2
+    ],
+    "copper_layers": 2,
+    "thickness_mm": 1.6,
+    "fab": "JLC-CN",
+    "copper_oz": 1,
+    "edge_finish": "routed",
+    "min_width_mil": 6,
+    "clearance_mil": 6,
+    "fiducials_required": false,
+    "outline": [
+      [
+        0,
+        0
+      ],
+      [
+        1400,
+        0
+      ],
+      [
+        1400,
+        1000
+      ],
+      [
+        0,
+        1000
+      ]
+    ]
+  },
+  "pours": [],
+  "vias": [],
+  "components": [
+    {
+      "designator": "R1",
+      "x": 400,
+      "y": 500,
+      "w": 60,
+      "h": 140,
+      "layer": 1,
+      "rotation": 0,
+      "height_mm": 0.8,
+      "footprint": "TEST",
+      "pads": [
+        {
+          "x": 400,
+          "y": 450,
+          "net": "A",
+          "number": "1",
+          "shape": "circle",
+          "diameter": 35,
+          "layer": 1
+        },
+        {
+          "x": 400,
+          "y": 550,
+          "net": "B",
+          "number": "2",
+          "shape": "circle",
+          "diameter": 35,
+          "layer": 1
+        }
+      ]
+    },
+    {
+      "designator": "R2",
+      "x": 1000,
+      "y": 500,
+      "w": 60,
+      "h": 140,
+      "layer": 1,
+      "rotation": 0,
+      "height_mm": 0.8,
+      "footprint": "TEST",
+      "pads": [
+        {
+          "x": 1000,
+          "y": 450,
+          "net": "A",
+          "number": "1",
+          "shape": "circle",
+          "diameter": 35,
+          "layer": 1
+        },
+        {
+          "x": 1000,
+          "y": 550,
+          "net": "B",
+          "number": "2",
+          "shape": "circle",
+          "diameter": 35,
+          "layer": 1
+        }
+      ]
+    }
+  ],
+  "traces": [
+    {
+      "id": "1",
+      "x1": 400,
+      "x2": 1000,
+      "y1": 450,
+      "y2": 450,
+      "layer": 1,
+      "width": 10,
+      "net": "A"
+    },
+    {
+      "id": "2",
+      "x1": 400,
+      "x2": 1000,
+      "y1": 550,
+      "y2": 550,
+      "layer": 1,
+      "width": 10,
+      "net": "B"
+    }
+  ],
+  "holes": []
+}

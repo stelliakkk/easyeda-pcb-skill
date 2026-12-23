@@ -1,0 +1,84 @@
+{
+  "project": "Indicator",
+  "revision": "indicator-r1",
+  "parts": [
+    {
+      "ref": "J1",
+      "value": "2-pin 2.54 mm",
+      "kind": "J",
+      "pins": {
+        "1": "5V",
+        "2": "GND"
+      },
+      "pin_no": {
+        "1": "1",
+        "2": "2"
+      }
+    },
+    {
+      "ref": "R1",
+      "value": "1k",
+      "kind": "R",
+      "pins": {
+        "1": "5V",
+        "2": "LED_A"
+      },
+      "pin_no": {
+        "1": "1",
+        "2": "2"
+      }
+    },
+    {
+      "ref": "D1",
+      "value": "Red LED",
+      "kind": "LED",
+      "pins": {
+        "A": "LED_A",
+        "K": "GND"
+      },
+      "pin_no": {
+        "A": "2",
+        "K": "1"
+      }
+    },
+    {
+      "ref": "C1",
+      "value": "10uF",
+      "kind": "C",
+      "pins": {
+        "1": "5V",
+        "2": "GND"
+      },
+      "pin_no": {
+        "1": "1",
+        "2": "2"
+      }
+    }
+  ],
+  "nets": {
+    "5V": {
+      "pins": [
+        "J1.1",
+        "R1.1",
+        "C1.1"
+      ],
+      "class": "power",
+      "voltage": 5
+    },
+    "GND": {
+      "pins": [
+        "J1.2",
+        "D1.K",
+        "C1.2"
+      ],
+      "class": "ground",
+      "voltage": 0
+    },
+    "LED_A": {
+      "pins": [
+        "R1.2",
+        "D1.A"
+      ]
+    }
+  }
+}

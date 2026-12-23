@@ -1,0 +1,41 @@
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.10', '3.14']
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate package and examples
+        run: python tools/validate.py --package
+      - name: Offline checks and mocked EDA operations
+        run: python -m unittest discover -s skills/easyeda-pcb/tests -v
+      - name: Run without Node or third-party Python packages
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.10'
+        run: |
+          py="$(command -v python)"
+          PATH=/nonexistent "$py" -I -B -S -X utf8 -m unittest discover -s skills/easyeda-pcb/tests -v
