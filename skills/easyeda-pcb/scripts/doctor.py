@@ -31,7 +31,7 @@ def diagnose(root=ROOT):
                  "examples/v2.snapshot.json", "examples/v2.netlist.json",
                  *("scripts/" + name + ".py" for name in
                    ("check", "connectivity", "electrical", "evidence", "gerber_check",
-                    "journal", "plan", "probe", "rules", "schem", "snap"))):
+                    "capabilities", "idmatch", "teardrops", "tearcheck", "journal", "plan", "probe", "rules", "schem", "snap"))):
         if not (root / path).is_file():
             issues.append(path)
     if sys.version_info < (3, 10):

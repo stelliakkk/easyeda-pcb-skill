@@ -40,6 +40,8 @@ class Copper:
     paths:list
     radius:float=0
     drill:float=0
+    hole_center:tuple|None=None
+    annulus_diameter:float=0
 
     def __post_init__(self):
         pts=self.paths[0]
@@ -52,7 +54,10 @@ class Copper:
             raise ValueError("缺网络/层或坐标异常")
         if len(pts)<3 and not self.radius>0:
             raise ValueError("缺铜宽或直径")
-        if self.drill and not 0<self.drill<2*self.radius:
+        if self.hole_center is None:
+            self.hole_center=pts[0]
+            self.annulus_diameter=2*self.radius
+        if self.drill and not 0<self.drill<self.annulus_diameter:
             raise ValueError("无效孔径或非圆孔环")
 
     def contains(self,p):
@@ -61,11 +66,12 @@ class Copper:
 
     def distance(self,other,seg_dist):
         if self.contains(other.paths[0][0]) or other.contains(self.paths[0][0]):
-            return 0
-        gap=min(seg_dist(a,b) for a in self.segs for b in other.segs)-self.radius-other.radius
+            gap=0
+        else:
+            gap=min(seg_dist(a,b) for a in self.segs for b in other.segs)-self.radius-other.radius
         for a,b in ((self,other),(other,self)):
             if a.drill:
-                gap=max(gap,a.drill/2-max(math.dist(a.paths[0][0],p) for p in b.paths[0])-b.radius)
+                gap=max(gap,a.drill/2-max(math.dist(a.hole_center,p) for p in b.paths[0])-b.radius)
         return gap
 
 
@@ -99,11 +105,19 @@ def make(obj,kind,label,stack):
     hole=float(obj.get("hole") or 0)
     if (len(layers)>1 or kind=="via") and not hole:
         raise ValueError("缺成品孔径")
+    if hole and kind=="pad":
+        if (shape not in ("circle","round","rect","rectangle") or layers!=set(stack)
+                or len(layers)<2 or obj.get("plated") is not True
+                or any(str(obj[k]).lower() not in ("round","circle")
+                       for k in ("hole_type","holeType","hole_shape") if k in obj)
+                or any(obj.get(k) for k in ("slot","slot_length","hole_offset","holeOffsetX","holeOffsetY",
+                    "hole_offset_x","hole_offset_y","padOffsetX","padOffsetY","corner_radius","cornerRadius"))):
+            raise ValueError("只支持居中圆孔、完整跨层的金属化焊盘")
     if shape in ("circle","round"):
         if obj.get("w") and obj.get("h") and obj["w"]!=obj["h"]:
             raise ValueError("圆焊盘宽高矛盾")
         return Copper(*args,[[(x,y)]],float(obj.get("diameter") or obj["w"])/2,hole)
-    if hole or shape not in ("rect","rectangle","oval","obround"):
+    if shape not in ("rect","rectangle","oval","obround"):
         raise ValueError("焊盘形状不支持或缺失")
     w,h=obj["w"]/2,obj["h"]/2
     if min(w,h)<=0:
@@ -115,7 +129,7 @@ def make(obj,kind,label,stack):
     if shape in ("oval","obround"):
         r=min(w,h)
         return Copper(*args,[[pt(r-w,r-h),pt(w-r,h-r)]],r)
-    return Copper(*args,[[pt(-w,-h),pt(w,-h),pt(w,h),pt(-w,h)]])
+    return Copper(*args,[[pt(-w,-h),pt(w,-h),pt(w,h),pt(-w,h)]],drill=hole,hole_center=(x,y),annulus_diameter=2*min(w,h))
 
 
 def review(s,nl,rep,seg_dist):
@@ -163,7 +177,7 @@ def review(s,nl,rep,seg_dist):
         if k=="trace" and item.radius*2+EPS<width:
             rep.fail("DFM-WIDTH",label,f"线宽 {item.radius*2:.3f} < {width:.3f} mil")
         if fab and item.drill:
-            d,h=item.radius*2*0.0254,item.drill*0.0254
+            d,h=item.annulus_diameter*0.0254,item.drill*0.0254
             v=profile["via_mm"]
             if k=="via" and (h+EPS<v["hole"] or d+EPS<v["pad"] or d-h+EPS<v["diameter_delta"]):
                 rep.fail("DFM-VIA",label,"低于所选常规过孔能力")
@@ -229,7 +243,7 @@ def review(s,nl,rep,seg_dist):
             where=a.label+" / "+b.label
             if fab and a.drill and b.drill:
                 kind="via_via" if a.kind==b.kind=="via" else "pth_pth" if a.kind==b.kind=="pad" else None
-                if kind and (math.dist(a.paths[0][0],b.paths[0][0])-(a.drill+b.drill)/2)*0.0254+EPS<profile["hole_gap_mm"][kind]:
+                if kind and (math.dist(a.hole_center,b.hole_center)-(a.drill+b.drill)/2)*0.0254+EPS<profile["hole_gap_mm"][kind]:
                     rep.fail("DFM-HOLE",where,"同类孔边净距不足")
             gap=a.distance(b,seg_dist)
             if a.net==b.net:

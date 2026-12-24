@@ -2,9 +2,13 @@
 
 [简体中文](README.md) · [Download](https://github.com/stelliakkk/easyeda-pcb-skill/releases/latest) · [CI](https://github.com/stelliakkk/easyeda-pcb-skill/actions)
 
-One Agent Skill for EasyEDA Pro schematic design, placement, routing, review and manufacturing checks. Offline tools use the Python 3.10+ standard library. Live operations prefer the built-in desktop CLI. The gateway extension is optional. Most technical guides and diagnostic messages are in Chinese.
+One Agent Skill for EasyEDA Pro schematic design, placement, routing, review and manufacturing checks. Core offline checks use the Python 3.10+ standard library. Optional teardrop generation needs Shapely 2.x. Live operations prefer the built-in desktop CLI. The gateway extension is optional. Most technical guides and diagnostic messages are in Chinese.
 
 ![LED indicator continuity example](showcase/indicator.svg)
+
+## New in 2.2.0
+
+[Review notes](skills/easyeda-pcb/references/review-updates.md) cover centered round holes in rectangular plated pads, orthogonal branches, capacitor roles, line ID reconciliation and CLI documentation probes. The [optional teardrop CLI](https://github.com/stelliakkk/easyeda-teardrops) writes a new pre-pour two-layer copy and checks exported copper contours. It is experimental and has been exercised on selected 4.1.126 layouts.
 
 ## Try it offline
 

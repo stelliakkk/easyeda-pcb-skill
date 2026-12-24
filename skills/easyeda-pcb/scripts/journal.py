@@ -243,6 +243,29 @@ def cmd_ids(args) -> int:
     return 0
 
 
+def same_trace(a,b):
+    """Full-width, undirected endpoint match in mil. Never match old widthless rows."""
+    if len(a)!=6 or len(b)!=6 or a[4]!=b[4] or min(a[5],b[5])<=0 or abs(a[5]-b[5])>1e-9:
+        return False
+    return any(max(math.dist(a[:2],p),math.dist(a[2:4],q))<=.001
+               for p,q in ((b[:2],b[2:4]),(b[2:4],b[:2])))
+
+
+def match_ids(base,fin):
+    """One net only. Require a unique geometry match in both directions."""
+    result={}
+    ambiguous=[]
+    for old in sorted(set(base)-set(fin)):
+        hits=[k for k,row in fin.items() if same_trace(base[old],row)]
+        if not hits:
+            continue
+        if len(hits)!=1 or hits[0] in base or sum(same_trace(row,fin[hits[0]]) for row in base.values())!=1:
+            ambiguous.append(old)
+        else:
+            result[old]=hits[0]
+    return result,ambiguous
+
+
 def reconcile(doc: dict, final: dict, cover: float = DEFAULT_COVER_RATIO,
               sev_fail: str = DEFAULT_SEVERITY["RT-JRN-05"],
               sev_warn: str = DEFAULT_SEVERITY["RT-JRN-06"]):
@@ -254,7 +277,7 @@ def reconcile(doc: dict, final: dict, cover: float = DEFAULT_COVER_RATIO,
     baseline = doc.get("baseline") or {}
     rounds = doc.get("rounds") or []
     items = []
-    stats = {"nets": 0, "declared_del": 0, "declared_add": 0, "split": 0, "missing_added": 0}
+    stats = {"nets": 0, "declared_del": 0, "declared_add": 0, "split": 0, "missing_added": 0, "remapped": 0}
 
     def add(sev, rule, where, issue, fix=""):
         items.append({"severity": sev, "rule": rule, "where": where,
@@ -264,6 +287,8 @@ def reconcile(doc: dict, final: dict, cover: float = DEFAULT_COVER_RATIO,
     for r in rounds:
         by_net.setdefault(str(r.get("net", "")), []).append(r)
 
+    all_old={sid for rows in baseline.values() for sid in rows}
+    all_final={sid for rows in final.values() for sid in rows}
     for net in sorted(set(baseline) | set(final) | set(by_net)):
         base = baseline.get(net) or {}
         fin = final.get(net) or {}
@@ -282,7 +307,7 @@ def reconcile(doc: dict, final: dict, cover: float = DEFAULT_COVER_RATIO,
             add("UNKNOWN","RT-JRN-ID",net+"."+sid,"声明新增的 ID 已在基线内")
         for sid in set(base) & set(fin):
             a,b = base[sid],fin[sid]
-            if a[:5]!=b[:5] or (len(a)>5 and len(b)>5 and a[5]!=b[5]):
+            if not same_trace(a,b) and a!=b:
                 add("UNKNOWN","RT-JRN-CHANGE",net+"."+sid,"同 ID 位置、图层或线宽变化，核对变更")
         if any(len(x)<6 or not x[5] for x in [*base.values(),*fin.values()]):
             add("UNKNOWN","RT-JRN-WIDTH",net,"线宽不全，旧基线需重建")
@@ -299,6 +324,20 @@ def reconcile(doc: dict, final: dict, cover: float = DEFAULT_COVER_RATIO,
 
         # ---- 基线 id 消失，但账上没登记删除
         lost, gained = [], []
+        base=base.copy()
+        mappings,ambiguous=match_ids(base,fin)
+        for old in ambiguous:
+            if old not in declared_del:
+                add("UNKNOWN","RT-JRN-ID",net+"."+old,"几何匹配不唯一，保留原账并核实重复铜")
+        for old,new in mappings.items():
+            if old in declared_del or new in declared_add:
+                continue
+            if old in all_final or new in all_old:
+                add("UNKNOWN","RT-JRN-ID",net+"."+old,"其他网络出现相同 ID，禁止自动匹配")
+                continue
+            stats["remapped"]+=1
+            add("INFO","RT-JRN-REMAP",net+"."+old,f"等宽同层端点唯一匹配 {old} → {new}，保留原账")
+            base[new]=base.pop(old)
         incoming = [fin[i] for i in set(fin)-set(base)-declared_add]
         outgoing = [base[i] for i in set(base)-set(fin)-declared_del]
         for sid in sorted(set(base) - set(fin) - declared_del):

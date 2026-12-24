@@ -151,7 +151,7 @@ def norm_components(raw):
                "x": x, "y": y,
                "rotation": float(_pick(c, "rotation", "angle", default=0) or 0),
                "footprint": _pick(c, "footprint", "footprintName", "package")}
-        for key in ("height_mm","courtyard","locked","id","weight_g","mechanical"):
+        for key in ("height_mm","courtyard","locked","id","weight_g","mechanical","capacitor_role"):
             if key in c: rec[key]=c[key]
         if c.get("inferred_layer") or _pick(c,"layer","layerId") is None: rec["inferred_layer"]=True
         if w is not None:

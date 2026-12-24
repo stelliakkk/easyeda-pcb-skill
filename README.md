@@ -16,6 +16,12 @@
 
 [查看原理图、BOM、坐标计算和可复现的对照实验](showcase/README.md)
 
+## v2.2.0 新增
+
+- [原生泪滴副本工具](skills/easyeda-pcb/references/teardrops.md)支持按网络预览、生成和撤回。可从导出的 Gerber 独立复核顶底铜轮廓。也可使用[独立仓库和合成样例](https://github.com/stelliakkk/easyeda-teardrops)。
+- [审板补充](skills/easyeda-pcb/references/review-updates.md)说明矩形镀通孔、正交分支、电容用途、走线 ID 对账和 CLI 文档探测。
+- 生成泪滴需可选的 Shapely 2.x。已验证的范围限专业版 4.1.126 部分双层、铺铜前副本，其他版本须另行复核。
+
 ## 选择使用方式
 
 | 想做什么 | 需要准备 | 默认行为 |

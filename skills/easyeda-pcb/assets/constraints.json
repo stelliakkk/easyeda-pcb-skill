@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "unit": "所有长度除特别标注外，tables 内保留原始单位（字段名带 _mm / _mil 后缀）",
     "note": "机器默认值和历史参考。板厂按 jlc-profile.json，安规按项目标准，历史企业表不得自动作为制造下限。",
     "sources": {

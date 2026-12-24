@@ -121,6 +121,10 @@ def gap(a, b) -> float:
     return math.hypot(max(0,dx),max(0,dy))
 
 
+def _bypass_candidate(c):
+    return c.get("capacitor_role") in (None,"decoupling","dual")
+
+
 def check_board(snap: dict, con: dict, rep: Report):
     board = snap.get("board", {})
     comps = snap.get("components", [])
@@ -221,6 +225,16 @@ def check_board(snap: dict, con: dict, rep: Report):
     # 拿去和 B 芯片比距离（那样满板都是误报）。
     ics = [c for c in comps if prefix(c["designator"]) == "U" and c.get("pads")]
     caps = [c for c in comps if prefix(c["designator"]) == "C" and c.get("pads")]
+    for cap in caps:
+        role=cap.get("capacitor_role")
+        if not _bypass_candidate(cap):
+            if role in ("bulk","timing","filter","other"):
+                rep.info("PDN-ROLE",cap["designator"],f"{role} 不抵扣近端去耦要求")
+            else:
+                rep.unknown("PDN-ROLE",cap["designator"],"电容功能标记无效，按原理图核对")
+        elif role is None and any(PWR_RE.match(p.get("net","")) for p in cap["pads"]):
+            rep.info("PDN-ROLE",cap["designator"],"未标注用途，按电源网初筛，需核实是否承担去耦")
+    caps=[c for c in caps if _bypass_candidate(c)]
     if not ics and not snap.get("components"):
         rep.unknown("TY-6.2.11", "去耦", "没有带 pads 的 U 器件，去耦检查跳过",
                  "导出时加 --include-pads")
@@ -730,7 +744,7 @@ def _anchor_index(snap, comps, vias):
         for shape in shapes.get(net, []):
             if layer not in shape.layers:
                 continue
-            if shape.drill and math.dist((x, y), shape.paths[0][0]) <= shape.drill / 2:
+            if shape.drill and math.dist((x, y), shape.hole_center) <= shape.drill / 2:
                 return True  # a centerline ending in a plated drill is intentional
             if shape.distance(end, _seg_seg_dist) <= EPS:
                 return True
@@ -990,6 +1004,35 @@ def check_journal(path, snap, con, rep):
         rep.add(i["severity"], i["rule"], i["where"], i["issue"], i["fix"])
 
 
+def _junctions(traces, comps):
+    # Only exact endpoints count. Proximity, another layer or an unsplit
+    # crossing is insufficient evidence for a tee.
+    nodes={}
+    for t in traces:
+        x,y,u,v=_seg(t)
+        if not t.get("net") or not t.get("layer") or (x,y)==(u,v):
+            continue
+        for a,b,c,d in ((x,y,u,v),(u,v,x,y)):
+            nodes.setdefault((t["net"],t["layer"],a,b),[]).append((c-a,d-b))
+    pads={(p.get("net"),layer,p["x"],p["y"]) for c in comps for p in c.get("pads",[])
+          if p.get("net") and "x" in p and "y" in p and p.get("shape") in ("rect","rectangle","round","circle")
+          and (p.get("w") or 0)>0 and (p.get("h") or 0)>0 and not p.get("hole")
+          for layer in p.get("layers") or [p.get("layer")] if layer}
+    result={}
+    for node,vec in nodes.items():
+        if len(vec)==3:
+            angles=sorted(_angle_between(vec[i],vec[j]) for i,j in ((0,1),(1,2),(0,2)))
+            if all(abs(x-y)<1e-4 for x,y in zip(angles,(90,90,180))):
+                result[node]="RT-JUNCTION"
+        elif len(vec)==4:
+            angles=sorted(_angle_between(a,b) for i,a in enumerate(vec) for b in vec[i+1:])
+            if all(abs(x-y)<1e-4 for x,y in zip(angles,(90,90,90,90,180,180))):
+                result[node]="RT-CROSS"
+        elif len(vec)==2 and node in pads and abs(_angle_between(*vec)-90)<1e-4:
+            result[node]="RT-PAD-EXIT"
+    return result
+
+
 def check_traces(snap, con, rep, traces, vias, comps):
     """走线层检查：悬空端、直角/锐角、3W、同网络线宽一致、异网短路、冗余走线。"""
     tol = 8.0            # 线段接头重合容差
@@ -1011,6 +1054,10 @@ def check_traces(snap, con, rep, traces, vias, comps):
         rep.warn("TY-6.5.6-5", f"net {net}",f"{len(pts)} 个疑似悬端，首处 {pts[0]}，复核实际铜和焊盘")
 
     # 直角/锐角（TY-6.5.6-12 倒角）
+    junctions=_junctions(traces,comps)
+    for (net,layer,x,y),rule in junctions.items():
+        rep.info(rule,f"{net} L{layer} @{x:g},{y:g}",
+                 "同层正交 T 分支，复核支路与回流" if rule=="RT-JUNCTION" else "正交四向分支，复核连接意图" if rule=="RT-CROSS" else "焊盘中心正交出线，复核焊盘外铜形")
     bends = 0
     for i in range(len(traces)):
         a = traces[i]
@@ -1037,6 +1084,9 @@ def check_traces(snap, con, rep, traces, vias, comps):
                              (sb[0] - sb[2], sb[1] - sb[3])))
             for (vx, vy, oa, ob) in cand:
                 ang = _angle_between(oa, ob)
+                if ((a.get("net"),a.get("layer"),vx,vy) in junctions
+                        and (vx,vy) in (sb[:2],sb[2:]) and a.get("layer")==b.get("layer")):
+                    continue
                 if ang <= 95:
                     bends += 1
                     if bends <= 6:
@@ -1326,7 +1376,7 @@ def check_block_constraints(snap, nl, rep):
 
         if rule == "decap-adjacency" and limit:
             target = by_ref.get(ref.upper())
-            caps = members(block, instance, ("C",))
+            caps = [c for c in members(block, instance, ("C",)) if _bypass_candidate(c)]
             if not target or not caps:
                 rep.unknown("BLK-DECAP", where,
                             f"{'主器件' if not target else '去耦电容'}不在快照里，"
