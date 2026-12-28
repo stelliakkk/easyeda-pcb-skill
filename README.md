@@ -1,12 +1,20 @@
 # EasyEDA PCB Skill
 
-**在嘉立创EDA专业版中辅助设计原理图、布局布线和审板。** 一个统一的 `$easyeda-pcb` 技能。已有网表或快照就能离线检查，操作编辑器时优先使用原生 CLI。**无需安装额外插件。**
+**让 AI 在嘉立创 EDA 专业版里按约束画板、按证据审板。** 从选型、原理图到布局布线和制造检查，一个 `$easyeda-pcb` 技能即可按任务调用。已有网表或快照可离线检查。连接客户端时优先使用内置 CLI，插件可选。
 
 [![Tests](https://github.com/stelliakkk/easyeda-pcb-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/stelliakkk/easyeda-pcb-skill/actions/workflows/tests.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-21866a)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)](https://www.python.org/)
 
 [English](README_EN.md) · [下载技能包](https://github.com/stelliakkk/easyeda-pcb-skill/releases/latest) · [安装](docs/installation.md) · [连接与排障](docs/configuration.md) · [工具手册](skills/easyeda-pcb/design.md) · [贡献](CONTRIBUTING.md)
+
+## v2.3.0 · 高速 PCB 与局部复查
+
+- **布局前看得见取舍。** 比较板框、器件密度和功能块之间的距离。固定连接器越界或与禁布区冲突时，规划器指出具体对象，保留原坐标。
+- **布线后能沿引脚查路径。** 从芯片经串联电阻到连接器，分别列出各层线长、过孔段、跨接估算和分支余量。可单独检查一组差分线。
+- **中间检查少做重复工作。** 同版输入可显式复用离线报告，重复问题按规则显示次数和首例。最终验收始终重新计算。
+
+[各阶段的约束与帮助](#各阶段的约束与帮助) · [运行差分对示例](#检查一组差分线) · [怎样减少重复检查](#怎样减少重复检查) · [检查结果](#如何判断检查结果)
 
 ## 先看它能发现什么
 
@@ -15,12 +23,6 @@
 ![5 V LED 教学电路的连通与开路对照，右图圈出缺失的铜](showcase/indicator.svg)
 
 [查看原理图、BOM、坐标计算和可复现的对照实验](showcase/README.md)
-
-## v2.2.0 新增
-
-- [原生泪滴副本工具](skills/easyeda-pcb/references/teardrops.md)支持按网络预览、生成和撤回。可从导出的 Gerber 独立复核顶底铜轮廓。也可使用[独立仓库和合成样例](https://github.com/stelliakkk/easyeda-teardrops)。
-- [审板补充](skills/easyeda-pcb/references/review-updates.md)说明矩形镀通孔、正交分支、电容用途、走线 ID 对账和 CLI 文档探测。
-- 生成泪滴需可选的 Shapely 2.x。已验证的范围限专业版 4.1.126 部分双层、铺铜前副本，其他版本须另行复核。
 
 ## 选择使用方式
 
@@ -50,6 +52,16 @@ python -B -X utf8 scripts/check.py examples/indicator/open.json --netlist exampl
 ```
 
 预期出现 `BLOCKED` 和退出码 1。这表示缺陷被检出。把 open.json 换回 board.json，保留 --gate，结果是 `INCOMPLETE`。教学样例没有附带真实的原生检查和生产证据。
+
+### 检查一组差分线
+
+继续在技能目录运行。这条命令只读取[合成快照](skills/easyeda-pcb/examples/pair.json)中的 D 组。
+
+```sh
+python -B -X utf8 scripts/check.py examples/pair.json --hs-only --group D --json
+```
+
+展开 `high_speed.D`，可见两路各长 **2.54 mm**，几何长度差 **0 mm**，顶层最小铜边距 **6 mil**。把示例复制到工作目录，将 `min_gap_mil` 从 6 改为 7，再对副本运行同一命令，就会出现 `HS-GAP` 和 `BLOCKED`。这些数字仅用于演示。
 
 ## 安装到 Codex
 
@@ -86,15 +98,59 @@ python -B -X utf8 scripts/probe.py
 
 > 用 $easyeda-pcb 在指定副本中只调整 LED_A。保留锁定器件与其他走线，先建基线，逐段记录增删并回读。不能确认原操作是否完成时停下核对。
 
-## 能力与入口
+> 用 $easyeda-pcb 比较紧凑和均衡两种板框。固定接口和安装孔，先预排最拥挤的总线，说明哪些留白要给插拔、散热和回流。先给布局草案，不写入工程。
 
-| 任务 | 指引和工具 |
+> 用 $easyeda-pcb 只复查刚改过的 USB 差分对，两个插向分别列出引脚路径、线长、过孔和支线。缺实际参考铜时标明未验证，保留完整报告。
+
+## 各阶段的约束与帮助
+
+`SKILL.md` 指导 Agent 如何做工程判断，脚本按输入数据计算和检查。操作客户端还需宿主调用 EDA。下表区分这三者的责任范围。
+
+| 阶段 | Agent 应遵守的设计约束 | 工具能做什么 | 仍需工程复核 |
+|---|---|---|---|
+| 选型与电源 | 查具体料号、供电关系、额定值、保护、去耦与热路径 | [电源规则](skills/easyeda-pcb/references/power-safety.md)和 `rules.py` 辅助估算线宽、载流、过孔、间距与阻抗 | 数据手册适用条件、最差工况、温升与实测 |
+| 原理图 | 核实封装和脚号，检查上电、复位、晶振、启动配置和接口电平 | `schem.py` 处理[电路块](skills/easyeda-pcb/references/circuit-blocks.md)、BOM、网表与[脚本 ERC](skills/easyeda-pcb/references/schematic-rules.md) | 设计意图、原生 ERC、逐引脚比对 |
+| 板框与布局 | 先锁定机械件和禁区，优先保证关键出口、局部回路与插拔空间，解释大面积留白 | [规划器](skills/easyeda-pcb/references/layout-plan.md)比较矩形候选、密度、分层占比和加权距离，拒绝重号、越界和放不下的草案 | 真实板形、连接器伸出、3D 干涉及实际可布通性 |
+| 布线与修改 | 逐网布关键回路，保护用户手调与锁定对象，替换走线时核实旧段归属 | `journal.py` 对账图元 ID，`check.py` 和 `connectivity.py` 检查支持的铜形、短路、断路、间距及冗余线段 | 开关回路、敏感网络隔离、未建模的复杂铜形 |
+| 高速信号 | 先确定层序、参考面、阻抗和时序预算，按差分对或总线建组 | [高速模块](skills/easyeda-pcb/references/high-speed.md)检查几何长度差、最小边距、过孔数、最近回流地孔距离及实铜投影 | 失耦区、阻抗求解、传播延迟、仿真和实物性能 |
+| 铺铜与泪滴 | 授权后才重铺，检查孤岛、铜颈、热焊盘和回流 | [泪滴工具](skills/easyeda-pcb/references/teardrops.md)支持按网预览、在副本生成和撤回，另可核对导出的铜层轮廓 | 核查有效对象、原生 DRC、飞线与真实铜层 |
+| 丝印与外观 | 同面同功能组比较对齐，检查位号归属、极性、1 脚、接口方向、过孔与开窗 | 自动筛查部分器件的对齐、间距和旋转异常 | 双面丝印可读性、Logo 构图与整板视觉，当前不提供全自动丝印排版 |
+| 制造与交付 | 依照实际板厂工艺核对叠层、孔环、DNP、钢网及装配文件 | `gerber_check.py` 清点文件，`evidence.py` 核对[验收登记](skills/easyeda-pcb/design.md)及文件指纹 | [板厂 DFM](skills/easyeda-pcb/references/dfm-assembly-rules.md)、独立 CAM 提网、装配和功能验证 |
+
+### 高速模块的适用范围
+
+- MIPI、USB HS、Flash、SDIO 等接口使用项目自己的限值。给出实际铜层中心深度、信号层与地参考层映射、起止焊盘及串联器件。USB-C 的两个插向应分别声明。
+- 支持由直线段和过孔构成的树状网络，端点为贴片焊盘。同号多焊盘可指定坐标。路径外线长为合计值，最长残桩需另查。弧线、环路、通孔端点和多参考域另行复核。
+- 检查参考平面需要最终实铺铜及所有挖空。仅有铺铜轮廓时保持 `UNKNOWN`。投影跨多块铜或反焊盘时可能提示复核。孔距本身无法证明回流一定连续。
+- 从旧版升级时，声明了 `diff_pairs` 或 `requires_high_speed` 的快照需补充 `high_speed` 路径和约束。整板验收还需在 `checks.high_speed` 登记独立复核证据。
+
+### 怎样减少重复检查
+
+| 本次变化 | 建议验证范围 |
 |---|---|
-| 原理图与器件 | [15 种电路块](skills/easyeda-pcb/references/circuit-blocks.md)、[5 种具体实例](skills/easyeda-pcb/references/chip-variants.md)、[ERC 规则](skills/easyeda-pcb/references/schematic-rules.md)。schem.py / electrical.py 处理网表、BOM 和脚号核验 |
-| 电源与信号 | [电源、热和绝缘](skills/easyeda-pcb/references/power-safety.md)、[MCU、模拟与总线](skills/easyeda-pcb/references/mcu-interfaces.md)、[阻抗](skills/easyeda-pcb/references/stackup-and-impedance.md)。rules.py 供初算和核定限值比较 |
-| PCB 设计 | [布局](skills/easyeda-pcb/references/layout-rules.md)、[布线](skills/easyeda-pcb/references/routing-rules.md)、[铺铜](skills/easyeda-pcb/references/board/layout-ground-pour-rules.md)。plan.py 给出候选位置，journal.py 核对改线 |
-| 审板 | snap.py 整理同版数据。check.py / connectivity.py 检查支持的二维铜形状、短路、断路、孔与板边、焊盘映射及走线异常 |
-| 制造与交付 | [DFM](skills/easyeda-pcb/references/dfm-assembly-rules.md)、[SI、RF、EMC 与 DFT](skills/easyeda-pcb/references/si-rf-production.md)。gerber_check.py 清点生产文件，evidence.py 核对证据登记与文件指纹 |
+| 只移了文字或 Logo，铜和焊盘不变 | 核对字号、开窗、过孔和可读性，沿用已有走线几何结果 |
+| 移动器件或修改一组高速线 | 复查引脚、邻网间距、参考面和改线记录，用 `--hs-only --group 组名` 限定高速计算 |
+| 变更叠层、网表、封装、规则或铜区 | 重新判断受影响的组及共用参考面，影响不明时扩大检查 |
+| 工程冻结 | 用完整快照执行 `--gate`，不接受 `--reuse` 或局部分组 |
+
+```sh
+python -B -X utf8 scripts/check.py snapshot.json --brief --report stage.json --reuse
+python -B -X utf8 scripts/check.py snapshot.json --netlist netlist.json --gate --evidence evidence.json --brief --report final.json
+```
+
+将示意路径替换为工程目录中的文件，改线时附加 `--journal journal.json`。`--brief` 只压缩控制台，`--report` 保留全量结果。`--reuse` 仅复用指定报告中输入文件、规则、脚本、解释器和检查范围都匹配的结果，包括失败和未知项。编辑器发生变化后先刷新快照。工具不会在后台监控 EDA。
+
+### 操作安全与可选工具
+
+审板默认只读。批量写入前核对会话、工程和文档标识，确认可恢复。批内逐网记录，批后合并回读。一次只用一个通道写入。断线或超时先核对实际对象，只补明确缺失的部分。恢复任务时先查最后成功批次和未决问题。
+
+生成泪滴需 Shapely 2.x，已验证范围限专业版 4.1.126 的部分双层、铺铜前副本。另见[独立工具](https://github.com/stelliakkk/easyeda-teardrops)及[特殊焊盘和图元 ID 复核](skills/easyeda-pcb/references/review-updates.md)。
+
+<details>
+<summary>更多规则入口与常用命令</summary>
+
+
+按需查阅[布局](skills/easyeda-pcb/references/layout-rules.md)、[布线](skills/easyeda-pcb/references/routing-rules.md)、[地与铺铜](skills/easyeda-pcb/references/board/layout-ground-pour-rules.md)、[叠层与阻抗](skills/easyeda-pcb/references/stackup-and-impedance.md)、[模拟与接口](skills/easyeda-pcb/references/mcu-interfaces.md)和[射频与生产验收](skills/easyeda-pcb/references/si-rf-production.md)。
 
 更多命令可在技能目录运行。每个入口都支持 --help。
 
@@ -103,6 +159,8 @@ python -B -X utf8 scripts/schem.py blocks
 python -B -X utf8 scripts/rules.py width --current 2 --copper 1oz --delta-t 10 --length-mm 50 --json
 python -B -X utf8 scripts/plan.py assets/plan.example.json --report
 ```
+
+</details>
 
 ## 如何判断检查结果
 
@@ -120,7 +178,7 @@ check.py 接受[规范化 JSON](skills/easyeda-pcb/design.md)，不能直接把�
 ## 验证、隐私与许可
 
 - 本地在 Windows 的嘉立创EDA专业版 4.1.126 做过原生 CLI 只读探测。CI 在 Windows、macOS、Linux 验证离线脚本和模拟通道。未在三种系统上验证真实编辑器写入或插件端到端操作。
-- 从仓库根目录运行 `python tools/validate.py` 和 `python -m unittest discover -s skills/easyeda-pcb/tests -v`。无 Node.js 时跳过两项 JavaScript 模拟测试。
+- 从仓库根目录运行 `python tools/validate.py` 和 `python -m unittest discover -s skills/easyeda-pcb/tests -v`。无 Node.js 时跳过两项 JavaScript 模拟测试，未安装 Shapely 时跳过可选泪滴几何测试。
 - 审板默认只读。写入前确认目标、授权和备份，避免双路并发写。请勿上传私人工程、未脱敏日志或会话标识。[安全与隐私](SECURITY.md)
 - [MIT](LICENSE) · [上游项目与许可](THIRD_PARTY_NOTICES.md) · [设计资料与适用范围](skills/easyeda-pcb/references/sources.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/stelliakkk/easyeda-pcb-skill/issues/new/choose)
 

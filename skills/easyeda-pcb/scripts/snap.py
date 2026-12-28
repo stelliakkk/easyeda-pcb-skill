@@ -151,7 +151,7 @@ def norm_components(raw):
                "x": x, "y": y,
                "rotation": float(_pick(c, "rotation", "angle", default=0) or 0),
                "footprint": _pick(c, "footprint", "footprintName", "package")}
-        for key in ("height_mm","courtyard","locked","id","weight_g","mechanical","capacitor_role"):
+        for key in ("height_mm","courtyard","locked","id","weight_g","mechanical","capacitor_role","block","alignment_group","owner"):
             if key in c: rec[key]=c[key]
         if c.get("inferred_layer") or _pick(c,"layer","layerId") is None: rec["inferred_layer"]=True
         if w is not None:
@@ -215,7 +215,7 @@ def norm_vias(raw):
             raise ValueError("过孔缺坐标")
         out.append({**v,"id":_pick(v,"id","primitiveId","uuid"),"net": str(_pick(v, "net", "netName") or ""),
                     "x": float(x), "y": float(y),
-                    "hole": float(_pick(v, "hole", "drill", "holeSize", default=0) or 0),
+                    "hole": float(_pick(v, "hole", "drill", "holeSize", "holeDiameter", default=0) or 0),
                     "diameter": float(_pick(v, "diameter", "padDiameter", default=0) or 0)})
     return out
 

@@ -1218,16 +1218,17 @@ def check_aesthetics(con, rep, comps, traces):
     gap_mult = float(al.get("neighbor_gap_max_mult", 6))
     scope = set(al.get("scope_prefixes", ["R", "C", "L", "D", "Q", "FB"]))
 
-    # 分组口径：同前缀 + 同封装。不同封装的尺寸本来就不同，共线与否另有标准。
+    # 行列比较限于同面、同功能组。
     groups = {}
     for c in comps:
         p = prefix(c["designator"])
         if p not in scope:
             continue
-        groups.setdefault((p, str(c.get("footprint"))), []).append(c)
+        group = c.get("alignment_group") or c.get("block") or c.get("owner") or ""
+        groups.setdefault((p, str(c.get("footprint")), c.get("layer"), str(group)), []).append(c)
 
     hit_align = 0
-    for (p, fp), lst in groups.items():
+    for (p, fp, _, _), lst in groups.items():
         if len(lst) < min_n:
             continue
         for axis, label, other in (("y", "行", "x"), ("x", "列", "y")):
@@ -1259,7 +1260,7 @@ def check_aesthetics(con, rep, comps, traces):
     cv_warn = float(pc.get("cv_warn", 0.25))
     pc_n = int(pc.get("min_group_size", 4))
     hit_pitch = 0
-    for (p, fp), lst in groups.items():
+    for (p, fp, _, _), lst in groups.items():
         if len(lst) < pc_n:
             continue
         for axis, label, other in (("y", "行", "x"), ("x", "列", "y")):
@@ -1457,60 +1458,128 @@ def main(argv=None) -> int:
                     help="布线账本 JSON（journal.py baseline 生成）：并入过程对账 RT-JRN-05/06")
     ap.add_argument("--evidence",help="验收证据清单 JSON")
     ap.add_argument("--gate", action="store_true", help="输出单一门禁判定（BLOCKED/INCOMPLETE/REVIEW/PASS）")
+    ap.add_argument("--hs-only",action="store_true",help="只测已声明的高速组")
+    ap.add_argument("--group",action="append",help="仅限 --hs-only，按组名限定快检，可重复")
+    ap.add_argument("--brief",action="store_true",help="控制台按级别和规则聚合，保留首例")
+    ap.add_argument("--report",help="写全量 JSON，不受控制台过滤影响")
+    ap.add_argument("--reuse",action="store_true",help="按输入和工具内容复用本地中间报告")
     args = ap.parse_args(argv)
 
-    def load_input(path):
-        def invalid(token):
-            raise ValueError(f"无效数值 {token}")
-        return json.loads(Path(path).read_text(encoding="utf-8-sig"),parse_constant=invalid)
-    snap = normalize(load_input(args.snapshot))
-    con = load_constraints()
-    rep = Report()
-    if len({c["designator"] for c in snap.get("components",[])})!=len(snap.get("components",[])):
-        rep.fail("CU-REF","PCB","器件位号重复")
-    check_board(snap, con, rep)
-
-    nl = None
-    if args.netlist:
-        nl = load_input(args.netlist)
-        check_block_constraints(snap, nl, rep)
-
-    if args.journal:
-        check_journal(args.journal, snap, con, rep)
-
-    import connectivity
-    connectivity.review(snap,nl,rep,_seg_seg_dist)
-    if any(t.get("inferred_layer") or "layer" not in t for t in snap.get("traces",[])+snap.get("components",[])):
-        rep.unknown("CU-LAYER","数据","未提供明确对象层")
-    if any(not c.get("height_mm") for c in snap.get("components",[]) if not c.get("mechanical")):
-        rep.unknown("PL-COVER","高度","存在未覆盖器件高度")
-    erc=None
-    if nl:
-        import schem
-        findings=schem.run_erc(nl)
-        erc={k:sum(f["severity"]==k for f in findings) for k in SEV_ORDER}
-        for item in findings:
-            rep.add(item["severity"],item["rule"],item["target"],item["message"],item["fix"])
-    if args.gate:
-        if not nl: rep.unknown("GATE-ERC","网表","缺原理图网表")
-        from evidence import verify
-        verify(args,snap,nl,rep)
-    counts=rep.counts()
-    verdict=("BLOCKED" if counts["FAIL"] else "INCOMPLETE" if counts["UNKNOWN"] else
-             "REVIEW" if counts["WARN"] else "PASS")
-    keep=sorted((i for i in rep.items if SEV_ORDER[i["severity"]] <= SEV_ORDER[args.min_severity]),
-                key=lambda i:(SEV_ORDER[i["severity"]],i["rule"]))
-    scope="指定版本的自动检查和外部证据登记，不构成投板授权" if args.gate else "局部脚本检查"
+    if args.group and not args.hs_only:
+        ap.error("--group 仅限 --hs-only")
+    if args.hs_only and (args.gate or args.netlist or args.journal or args.evidence):
+        ap.error("--hs-only 仅用于局部快检，不能附加整板参数")
+    if args.reuse and (args.gate or args.evidence or not args.report):
+        ap.error("--reuse 仅用于有 --report 的离线中间检查")
+    if args.report and Path(args.report).resolve() in {Path(v).resolve() for v in
+            (args.snapshot,args.journal,args.netlist,args.evidence) if v}:
+        ap.error("报告不可覆盖输入")
+    key = fingerprint(args) if args.reuse else None
+    report = None
+    if key and Path(args.report).is_file():
+        cached = load_input(args.report)
+        if cached.get("input_hash")==key:
+            report = cached
+    reused = report is not None
+    if not reused:
+        report = evaluate(args)
+        if key and fingerprint(args)!=key:
+            raise ValueError("检查中输入发生变化，请重新确认版本")
+        if args.report:
+            Path(args.report).write_text(json.dumps(dict(report,input_hash=key), ensure_ascii=False,
+                                                   indent=2,allow_nan=False), encoding="utf-8")
+    counts,verdict = report["summary"],report["verdict"]
+    keep = [i for i in report["items"] if SEV_ORDER[i["severity"]] <= SEV_ORDER[args.min_severity]]
     if args.json:
-        print(json.dumps(dict(summary=counts,items=keep,erc=erc,verdict=verdict,scope=scope),ensure_ascii=False,indent=2))
+        print(json.dumps(dict(report,items=keep,reused=reused),ensure_ascii=False,indent=2,allow_nan=False))
     else:
+        from collections import Counter
+        hits = Counter((i["severity"],i["rule"]) for i in keep)
         for i in keep:
-            print(f"[{i['severity']}] {i['rule']} {i['where']} {i['issue']} {i['fix']}")
-        print(scope,counts,"ERC 已计入",erc,verdict)
+            k = i["severity"],i["rule"]
+            if args.brief and not hits[k]:
+                continue
+            n = f' ×{hits[k]}' if args.brief else ""
+            print(f"[{k[0]}] {k[1]}{n} {i['where']} {i['issue']} {i['fix']}")
+            hits[k]=0
+        print("复用" if reused else "新检查",report["scope"],counts,"ERC",report["erc"],verdict,args.report or "")
     if args.gate: return {"PASS":0,"BLOCKED":1,"INCOMPLETE":2,"REVIEW":3}[verdict]
     if args.strict and counts["FAIL"]: return 1
     if args.require_known and counts["UNKNOWN"]: return 2
     return 0
+
+
+def fingerprint(args):
+    import hashlib
+    here = Path(__file__).resolve().parent
+    dependencies = sorted(here.glob("*.py")) + sorted((here.parent/"assets").glob("*.json"))
+    files = [args.snapshot,args.netlist,args.journal,*dependencies]
+    data = [(str(f),hashlib.sha256(Path(f).read_bytes()).hexdigest()) if f else None for f in files]
+    return hashlib.sha256(json.dumps([sys.version,args.hs_only,args.group,data]).encode()).hexdigest()
+
+
+def load_input(path):
+    def invalid(token):
+        raise ValueError(f"无效数值 {token}")
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"),parse_constant=invalid)
+
+
+def evaluate(args):
+    snap = normalize(load_input(args.snapshot))
+    rep = Report()
+    erc,hs = None,None
+    if "high_speed" in snap:
+        import highspeed
+        try:
+            cfg = snap["high_speed"]
+            if args.group:
+                cfg = dict(cfg,groups={g:cfg["groups"][g] for g in args.group})
+                # A partial run cannot assert coverage of pairs outside the selected groups.
+                snap = dict(snap,diff_pairs=[])
+            hs = highspeed.review(snap,cfg,rep,_pt_seg_dist,_seg_seg_dist)
+        except (KeyError,ValueError,TypeError,IndexError,AttributeError,ArithmeticError) as exc:
+            rep.unknown("HS-INPUT","PCB",f"高速输入无效 {exc}")
+    elif args.hs_only or snap.get("diff_pairs") or snap.get("requires_high_speed"):
+        rep.unknown("HS-INPUT","PCB","缺 high_speed 项目约束或路径")
+    if not args.hs_only:
+        con = load_constraints()
+        if len({c["designator"] for c in snap.get("components",[])})!=len(snap.get("components",[])):
+            rep.fail("CU-REF","PCB","器件位号重复")
+        check_board(snap, con, rep)
+
+        nl = None
+        if args.netlist:
+            nl = load_input(args.netlist)
+            check_block_constraints(snap, nl, rep)
+
+        if args.journal:
+            check_journal(args.journal, snap, con, rep)
+
+        import connectivity
+        connectivity.review(snap,nl,rep,_seg_seg_dist)
+        if any(t.get("inferred_layer") or "layer" not in t for t in snap.get("traces",[])+snap.get("components",[])):
+            rep.unknown("CU-LAYER","数据","未提供明确对象层")
+        if any(not c.get("height_mm") for c in snap.get("components",[]) if not c.get("mechanical")):
+            rep.unknown("PL-COVER","高度","存在未覆盖器件高度")
+        if nl:
+            import schem
+            findings=schem.run_erc(nl)
+            erc={k:sum(f["severity"]==k for f in findings) for k in SEV_ORDER}
+            for item in findings:
+                rep.add(item["severity"],item["rule"],item["target"],item["message"],item["fix"])
+        if args.gate:
+            if not nl: rep.unknown("GATE-ERC","网表","缺原理图网表")
+            from evidence import verify
+            verify(args,snap,nl,rep)
+    counts=rep.counts()
+    verdict=("BLOCKED" if counts["FAIL"] else "INCOMPLETE" if counts["UNKNOWN"] else
+             "REVIEW" if counts["WARN"] else "PASS")
+    scope = ("整板自动检查与外部证据登记，不构成投板授权" if args.gate else
+             "高速局部几何，不含整板连通性、阻抗与时序签核" if args.hs_only else "局部脚本检查")
+    if args.group:
+        scope += "，仅 " + ", ".join(args.group)
+    return dict(summary=counts, items=sorted(rep.items,key=lambda i:(SEV_ORDER[i["severity"]],i["rule"])),
+                erc=erc,verdict=verdict,scope=scope,high_speed=hs)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# easyeda-pcb v2.1.0 工具契约
+# easyeda-pcb 工具契约
 
 命令以本技能目录为基准，Python 3.10+ 标准库，建议加 -B -X utf8。示例中的相对工程文件应替换为工程输出目录中的绝对路径。校验时用原始文件字节计算 SHA-256，避免管道改变编码。只有经授权的 EDA 操作可以改工程。CLI 适配、重试及只读边界见 [入口](SKILL.md)。
 
@@ -46,7 +46,6 @@ python scripts/schem.py calc i2c --mode fast --cb-pf 150 --vcc 3.3 --vol 0.4 --i
 python scripts/plan.py assets/plan.example.json --report
 python scripts/journal.py baseline --lines pre.json --objects pre-objects.json -o journal.json
 python scripts/journal.py record --journal journal.json --net VDD --delete 101 --add 301,302,303
-python scripts/journal.py verify --journal journal.json --final lines.json --objects final-objects.json --changes changes.json --json
 python scripts/snap.py --components comps.json --lines lines.json --vias vias.json --outline outline.json --extra extra.json --copper 2 --thickness 1.6 -o snapshot.json
 python scripts/check.py snapshot.json --netlist nl.json --gate --journal journal.json --evidence evidence.json --json
 ```
@@ -56,6 +55,10 @@ python scripts/check.py snapshot.json --netlist nl.json --gate --journal journal
 3. extra.json 包含 revision、board、coverage、pours、holes 及可选的 diff_pairs（每项两个网名）、fiducials、arcs、unmodeled 和 object_changes。board 包括 units=mil、layer_ids（实际从顶到底）、clearance_mil、min_width_mil、edge_mil 或已支持的成型工艺、fiducials_required。圆形机械孔 holes 给 x、y、hole（成品直径）、plated 和 copper_keepout_mil（从孔中心算的禁铜半径）。keepout_mil 仅用于器件避让。板内铣槽用实轮廓 cutouts，未转换的异形孔另列 unmodeled。net_clearance_mil 是网名到额外最小间距的映射。采用国内常规刚性板工艺时才设置 fab=JLC-CN、copper_oz 和 edge_finish=routed 或 vcut，混合工艺、差异铜厚与局部特例单独复核。
 4. pours 每个连续实铜区域一项，给 id、net、layer、points、voids（内孔环列表）。只用重铺后有效几何。coverage 的 pads、traces、vias、outline、arcs、pours、holes 逐项与源图元总数对账后才标 true，确认无对象才可给空数组。弧、特殊孔、异形焊盘、未转换图元保留在 arcs 或 unmodeled，禁止用包围框代替实际铜。检查采用二维圆端线段、圆环、旋转矩形、长圆和简单多边形的边距及同网连通分组。复杂布尔运算、净表桥接、回流质量和隔离沿面路径须独立验证。
 5. journal 以同网图元 ID、位置、层、宽度核对，确认空板可加 --empty-board。仅完整覆盖、同层同宽的切段候选可初步豁免，人工复核覆盖。--objects 用归一化快照的 vias 与 pours 数组，changes.json 以及最终快照 object_changes 用“vias:ID”或“pours:ID”到变更理由的映射。确实未改这两类时可省略对象基线并在快照声明 objects_changed=false。只读无改线省略 --journal。
+
+仅独立追查账本差异时用 `journal.py verify`。高速板按[高速模块](references/high-speed.md)在 extra 中声明 high_speed、requires_high_speed 和对应 diff_pairs。--hs-only 只算声明路径，不与 --gate 混用。
+
+--brief 只压缩控制台，--report 路径保留完整 JSON。中间检查可加 --reuse，依据快照、网表、账本、检查模式、解释器、脚本和规则文件内容复用同一份可信本地报告，连同 FAIL 和 UNKNOWN 原样返回。仅适用于离线文件，不会检查编辑器是否另有变动。更新快照后再判断复用。--gate 永远重新计算并核对证据，不接受 --reuse。不同阶段和板卡版本分开保存报告。
 
 ## 制造与验收
 
@@ -68,6 +71,7 @@ python scripts/check.py snapshot.json --netlist nl.json --gate --journal journal
 | native_erc、native_drc、unrouted | 原生原理图、PCB 和未布线，各给 errors 实际条数。原生 ERC 和 DRC 必须明确给出未处理警告的非负整数计数 |
 | copper、schematic_pcb | 铺铜回流、原理图至 PCB 的逐脚核对 |
 | electrical、mechanical、silk_mask | 电气专项、机械配合、丝印阻焊钢网 |
+| high_speed | 有高速声明或差分对时另需高速约束、阻抗、时序与参考铜复核证据 |
 | dfm、cam_netlist、assembly | 板厂 DFM、独立制造数据逐网核对、装配文件 |
 
 --gate 的退出码按优先级为 1 BLOCKED（FAIL）、2 INCOMPLETE（UNKNOWN）、3 REVIEW（WARN）、0 PASS。摘要已合并 ERC，不能重复计数。命令失败先看错误和退出码。无 --gate 仅局部初筛。文件哈希只确认字节一致，不能证明报告内容正确。证据清单不能消除脚本中的未知项。实际不支持项需在报告中独立给出人工判定与证据。PASS 不代表可直接下单。

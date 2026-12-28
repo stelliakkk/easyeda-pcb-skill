@@ -1,0 +1,167 @@
+{
+  "components": [
+    {
+      "designator": "AP",
+      "pads": [
+        {
+          "number": 1,
+          "net": "P",
+          "layer": 1,
+          "x": 0,
+          "y": 10,
+          "w": 5,
+          "h": 5,
+          "shape": "rect"
+        }
+      ],
+      "layer": 1
+    },
+    {
+      "designator": "BP",
+      "pads": [
+        {
+          "number": 1,
+          "net": "P",
+          "layer": 1,
+          "x": 100,
+          "y": 10,
+          "w": 5,
+          "h": 5,
+          "shape": "rect"
+        }
+      ],
+      "layer": 1
+    },
+    {
+      "designator": "AN",
+      "pads": [
+        {
+          "number": 1,
+          "net": "N",
+          "layer": 1,
+          "x": 0,
+          "y": 20,
+          "w": 5,
+          "h": 5,
+          "shape": "rect"
+        }
+      ],
+      "layer": 1
+    },
+    {
+      "designator": "BN",
+      "pads": [
+        {
+          "number": 1,
+          "net": "N",
+          "layer": 1,
+          "x": 100,
+          "y": 20,
+          "w": 5,
+          "h": 5,
+          "shape": "rect"
+        }
+      ],
+      "layer": 1
+    }
+  ],
+  "traces": [
+    {
+      "net": "P",
+      "layer": 1,
+      "x1": 0,
+      "y1": 10,
+      "x2": 100,
+      "y2": 10,
+      "width": 4
+    },
+    {
+      "net": "N",
+      "layer": 1,
+      "x1": 0,
+      "y1": 20,
+      "x2": 100,
+      "y2": 20,
+      "width": 4
+    }
+  ],
+  "vias": [],
+  "diff_pairs": [
+    [
+      "P",
+      "N"
+    ]
+  ],
+  "board": {
+    "units": "mil",
+    "copper_layers": 2,
+    "layer_ids": [
+      1,
+      2
+    ]
+  },
+  "coverage": {
+    "traces": true,
+    "pads": true,
+    "vias": true,
+    "arcs": true,
+    "pours": true
+  },
+  "pours": [
+    {
+      "net": "GND",
+      "layer": 2,
+      "points": [
+        [
+          -5,
+          0
+        ],
+        [
+          105,
+          0
+        ],
+        [
+          105,
+          30
+        ],
+        [
+          -5,
+          30
+        ]
+      ]
+    }
+  ],
+  "high_speed": {
+    "z_mm": {
+      "1": 0,
+      "2": 1.5
+    },
+    "reference": {
+      "1": 2
+    },
+    "filled": true,
+    "groups": {
+      "D": {
+        "paths": {
+          "P": [
+            [
+              "AP.1",
+              "BP.1"
+            ]
+          ],
+          "N": [
+            [
+              "AN.1",
+              "BN.1"
+            ]
+          ]
+        },
+        "pair": true,
+        "max_mm": 3,
+        "spread_mm": 0,
+        "min_gap_mil": 6,
+        "source": "fixture"
+      }
+    }
+  }
+}

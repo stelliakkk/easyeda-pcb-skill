@@ -25,7 +25,8 @@ def verify(args,s,nl,rep):
             rep.unknown("GATE-HASH",key,"检查输入与登记的版本不一致")
     if data.get("routing_changed") is not False and not args.journal:
         rep.unknown("GATE-JOURNAL","布线","改线须提供账本，未改线需明确声明")
-    for key in REQUIRED:
+    extra = ("high_speed",) if s.get("high_speed") or s.get("requires_high_speed") or s.get("diff_pairs") else ()
+    for key in REQUIRED + extra:
         row=data.get("checks",{}).get(key,{})
         status=row.get("status")
         errors = row.get("errors",0)
